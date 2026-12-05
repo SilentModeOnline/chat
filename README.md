@@ -159,7 +159,7 @@ SilentMode Chat protects **message content, handles, and room names**, not netwo
 | `/keys` | List your generated private keys and received peer public keys (with fingerprints). |
 | `/ttl <hours>` | Set message Time-To-Live in hours (default: `1`, clamped to server max, default `168`). |
 | `/time <zone> <12h\|24h>` | Set timestamp display: `utc`, `local`, or offset like `+7.5` / `-5` (e.g. `/time +7.5 24h`). |
-| `/colour <json>` | Apply a strict double-quoted JSON colour scheme (alias: `/color`). |
+| `/colour <json>` | Apply a strict double-quoted JSON colour scheme (alias: `/color`). See [example schemes](colours.md). |
 | `/colour basic-template` | Print minimal colour scheme JSON (`bg`, `text`, `borders`). |
 | `/colour full-template` | Print all supported colour keys including the 16-colour `palette`. |
 | `/colour reset` | Restore the default dark theme. |
@@ -263,11 +263,34 @@ curl -fsSL [https://chat.silentmode.online/cli](https://chat.silentmode.online/c
 
 > **Note:** Keep HTTP compression (`encode gzip/zstd`) disabled on your reverse proxy for `/` and `/cli` if users verify raw HTTP responses across different tools.
 
+### Verifying on iOS (Apple Shortcuts)
+
+You can verify `index.html` directly on iPhone or iPad using the built-in **Shortcuts** app before opening a session.
+
+> **Security note:** Always compare against an expected hash stored **outside** the chat server (either pasted manually into your Shortcut or fetched from this GitHub repository)—never trust a checksum hosted on the same server you are auditing.
+
+#### Option A: Automatic Check Against `hashes.json` (Recommended)
+Create a new Shortcut with these actions in order:
+
+1. **URL**: `https://chat.silentmode.online/`
+2. **Get Contents of URL** *(Method: `GET`)*
+3. **Generate Hash**: Input `Contents of URL`, Type **`SHA256`** *(pass `Contents of URL` directly—do not run "Get Text from Input" first, as that alters the raw HTML bytes)*
+4. **Set Variable**: Name `LiveHash` to `Hash`
+5. **URL**: `https://raw.githubusercontent.com/SilentModeOnline/chat/main/hashes.json`
+6. **Get Contents of URL**
+7. **Get Dictionary Value**: Get Value for **`index.html`** in `Contents of URL`
+8. **If** `LiveHash` **is** `Dictionary Value`
+   - **Show Alert**: Title `Verified`, Message `index.html matches trusted SHA-256 hash.`
+   - **Otherwise**
+   - **Show Alert**: Title `WARNING: Hash Mismatch`, Message `Live: [LiveHash] / Expected: [Dictionary Value]`
+
+#### Option B: Fully Offline Check (Highest Assurance)
+Skip steps 5–7 above, paste the trusted 64-character lowercase hash from `hashes.json` (or `Official Release Checksums` below) into a **Text** action inside the Shortcut, and compare `Hash` directly against that `Text` action.
+
 ### Official Release Checksums
-*(Update these hashes whenever you release a new version of `public/index.html` or `public/cli.mjs`.)*
 ```text
-<sha256-of-public/index.html>  index.html
-<sha256-of-public/cli.mjs>     chat.mjs
+ba1b1f984bf3280b8031c220f2c234b0e5ee34528163747e876529468a201d3e  index.html
+6df279b816f7533c3119e9d831530e4856ac35d4a308e4624d0eb1d4eb89f411  chat.mjs
 ```
 
 ---
