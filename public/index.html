@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-title" content="Chat SilentMode" />
+<meta name="theme-color" content="#000000" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23000' stroke='%23fff' stroke-width='6'/><text x='50' y='67' font-family='monospace' font-size='56' fill='%23fff' text-anchor='middle'>%3E_</text></svg>" />
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23000' stroke='%23fff' stroke-width='6'/><text x='50' y='67' font-family='monospace' font-size='56' fill='%23fff' text-anchor='middle'>%3E_</text></svg>" />
+<title>Chat SilentMode</title>
+<style>
+  :root {
+    --bg: #000000;
+    --text: #ffffff;
+    --borders: #ffffff;
+    --main-bg: #000000;
+    --main-text: #ffffff;
+    --status-bg: #000000;
+    --status-text: #ffffff;
+    --input-bg: #000000;
+    --input-text: #ffffff;
+    --muted-text: #888888;
+    --system-text: #aaaaaa;
+    --error-text: #ff5555;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    background: var(--bg);
+	position: sticky;
+	top: 0;
+  }
+
+  .box {
+    border: 1px solid var(--borders);
+    border-radius: 8px;
+  }
+
+  #status-box {
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    background: var(--status-bg);
+    color: var(--status-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #chat-box {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 10px 12px;
+    background: var(--main-bg);
+    color: var(--main-text);
+    overflow-y: auto;
+    overflow-x: hidden;
+    word-break: break-word;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .log-line {
+    white-space: pre-wrap;
+    margin-bottom: 2px;
+  }
+
+  .ts {
+    color: var(--muted-text);
+  }
+
+  .sys {
+    color: var(--system-text);
+  }
+
+  .err {
+    color: var(--error-text);
+  }
+
+  .fail {
+    color: var(--muted-text);
+    font-style: italic;
+  }
+
+  .e2e-tag {
+    color: var(--muted-text);
+  }
+
+  #input-box {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--input-bg);
+    color: var(--input-text);
+  }
+
+  #prompt {
+    flex: 0 0 auto;
+    font-weight: bold;
+    user-select: none;
+    color: var(--input-text);
+  }
+
+  #cmd-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--input-text);
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  @media (max-width: 640px) {
+    body {
+      font-size: 10px;
+    }
+    #cmd-input {
+      font-size: 16px; /* Prevents iOS Safari zoom on focus */
+    }
+  }
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="status-box" class="box">CONNECTING // Room: (none) // 0 users (across 0 servers)</div>
+  <div id="chat-box" class="box" aria-live="polite"></div>
+  <div id="input-box" class="box">
+    <span id="prompt">&gt;</span>
+    <input
+      id="cmd-input"
+      type="text"
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
+      placeholder="Type /help for commands..."
+    />
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // -------------------------------------------------------------------------
+  // Constants & Defaults
+  // -------------------------------------------------------------------------
+  const MAX_HANDLE_LEN = 24;
+  const MAX_KEYNAME_LEN = 24;
+  const MAX_MSG_CHARS = 2000;
+  const MAX_PAYLOAD_BYTES = 4096;
+  const PBKDF2_ITERATIONS = 100000;
+  const STORAGE_THEME_KEY = 'cipherchat_theme_v1';
+  const STORAGE_TIME_KEY = 'cipherchat_time_v1';
+
+  const DEFAULT_PALETTE = [
+    '#ff6b6b', '#ff9f43', '#feca57', '#d4ff59',
+    '#48dbfb', '#1dd1a1', '#54a0ff', '#9b72ff',
+    '#ff9ff3', '#ff6b9d', '#00d2d3', '#7bed9f',
+    '#70a1ff', '#eccc68', '#ffa502', '#c56cf0'
+  ];
+
+  const DEFAULT_THEME = {
+    'bg': '#000000',
+    'text': '#ffffff',
+    'borders': '#ffffff',
+    'main-bg': '#000000',
+    'main-text': '#ffffff',
+    'status-bg': '#000000',
+    'status-text': '#ffffff',
+    'input-bg': '#000000',
+    'input-text': '#ffffff',
+    'muted-text': '#888888',
+    'system-text': '#aaaaaa',
+    'error-text': '#ff5555',
+    'palette': [...DEFAULT_PALETTE]
+  };
+
+  const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+  const THEME_KEYS = new Set([
+    'bg', 'text', 'borders',
+    'main-bg', 'main-text',
+    'status-bg', 'status-text',
+    'input-bg', 'input-text',
+    'muted-text', 'system-text', 'error-text',
+    'palette'
+  ]);
+
+  // -------------------------------------------------------------------------
+  // DOM Elements
+  // -------------------------------------------------------------------------
+  const appEl = document.getElementById('app');
+  const statusEl = document.getElementById('status-box');
+  const chatEl = document.getElementById('chat-box');
+  const inputEl = document.getElementById('cmd-input');
+
+  // -------------------------------------------------------------------------
+  // Application State (Only theme & timeSettings persist)
+  // -------------------------------------------------------------------------
+  const state = {
+    serverUrl: location.origin,
+    ws: null,
+    connected: false,
+    reconnectTimer: null,
+    serverMaxTtlHours: 168,
+
+    roomName: null,
+    roomHash: null,
+    roomUsers: 0,
+    roomServers: 0,
+
+    handle: 'anon',
+    ttlHours: 1,
+
+    symKeyRaw: null,
+    symAesKey: null,
+
+    /** @type {Map<string, {publicKey:CryptoKey, privateKey:CryptoKey, pubB64:string, fp:string}>} */
+    myKeys: new Map(),
+    /** @type {Map<string, {handle:string, keyName:string, pubB64:string, publicKey:CryptoKey, fp:string}>} */
+    knownKeys: new Map(),
+    /** @type {null | {id:string, handle:string, keyName:string, publicKey:CryptoKey, fp:string}} */
+    activePeerKey: null,
+
+    /** Raw timeline entries: { kind: 'sys'|'err'|'msg', ts, text?, rawMsg?, decoded? } */
+    logEntries: [],
+    seenMsgIds: new Set(),
+
+    cmdHistory: [],
+    cmdHistoryIdx: -1,
+
+    colorSeed: Math.floor(Math.random() * 0xffffffff),
+    theme: loadTheme(),
+    timeSettings: loadTimeSettings()
+  };
+
+  // -------------------------------------------------------------------------
+  // Persistence (Theme & Time only)
+  // -------------------------------------------------------------------------
+  function loadTheme() {
+    try {
+      const raw = localStorage.getItem(STORAGE_THEME_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return mergeTheme(DEFAULT_THEME, parsed).theme;
+      }
+    } catch {}
+    return { ...DEFAULT_THEME, palette: [...DEFAULT_PALETTE] };
+  }
+
+  function saveTheme(theme) {
+    try {
+      localStorage.setItem(STORAGE_THEME_KEY, JSON.stringify(theme));
+    } catch {}
+  }
+
+  function loadTimeSettings() {
+    try {
+      const raw = localStorage.getItem(STORAGE_TIME_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && (parsed.mode === 'utc' || parsed.mode === 'local' || parsed.mode === 'offset') && (parsed.fmt === '12h' || parsed.fmt === '24h')) {
+          return parsed;
+        }
+      }
+    } catch {}
+    return { mode: 'utc', offset: 0, fmt: '24h' };
+  }
+
+  function saveTimeSettings(ts) {
+    try {
+      localStorage.setItem(STORAGE_TIME_KEY, JSON.stringify(ts));
+    } catch {}
+  }
+
+  // -------------------------------------------------------------------------
+  // Theme Application & Validation
+  // -------------------------------------------------------------------------
+  function mergeTheme(base, patch) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      return { error: 'Colour scheme must be a JSON object.' };
+    }
+    const keys = Object.keys(patch);
+    if (keys.length === 0) {
+      return { error: 'Colour scheme JSON object cannot be empty.' };
+    }
+
+    const next = { ...base, palette: [...base.palette] };
+    let applied = 0;
+
+    for (const k of keys) {
+      if (!THEME_KEYS.has(k)) {
+        return { error: `Unknown colour key "${k}". Use /colour full-template to see valid keys.` };
+      }
+      if (k === 'palette') {
+        if (!Array.isArray(patch.palette) || patch.palette.length === 0) {
+          return { error: '"palette" must be a non-empty array of hex colours.' };
+        }
+        for (const c of patch.palette) {
+          if (typeof c !== 'string' || !HEX_RE.test(c)) {
+            return { error: `Invalid hex colour "${c}" in palette.` };
+          }
+        }
+        next.palette = [...patch.palette];
+        applied++;
+      } else {
+        if (typeof patch[k] !== 'string' || !HEX_RE.test(patch[k])) {
+          return { error: `Invalid hex colour for "${k}": "${patch[k]}".` };
+        }
+        next[k] = patch[k];
+        applied++;
+      }
+    }
+
+    if (applied === 0) {
+      return { error: 'No valid colour keys provided.' };
+    }
+
+    // Cascade bg/text to section-specific fields when those weren't explicitly overridden
+    if ('bg' in patch) {
+      if (!('main-bg' in patch)) next['main-bg'] = patch.bg;
+      if (!('status-bg' in patch)) next['status-bg'] = patch.bg;
+      if (!('input-bg' in patch)) next['input-bg'] = patch.bg;
+    }
+    if ('text' in patch) {
+      if (!('main-text' in patch)) next['main-text'] = patch.text;
+      if (!('status-text' in patch)) next['status-text'] = patch.text;
+      if (!('input-text' in patch)) next['input-text'] = patch.text;
+    }
+
+    return { theme: next };
+  }
+
+  function applyTheme(theme) {
+    const root = document.documentElement.style;
+    for (const k of THEME_KEYS) {
+      if (k !== 'palette') {
+        root.setProperty(`--${k}`, theme[k]);
+      }
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', theme.bg);
+  }
+
+  function handleColor(handle) {
+    let hash = 2166136261 ^ state.colorSeed;
+    for (let i = 0; i < handle.length; i++) {
+      hash ^= handle.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const idx = (hash >>> 0) % state.theme.palette.length;
+    return state.theme.palette[idx];
+  }
+
+  // -------------------------------------------------------------------------
+  // Time Formatting
+  // -------------------------------------------------------------------------
+  function formatTimestamp(ms) {
+    const s = state.timeSettings;
+    let h, m, sec;
+    if (s.mode === 'local') {
+      const d = new Date(ms);
+      h = d.getHours();
+      m = d.getMinutes();
+      sec = d.getSeconds();
+    } else {
+      const shifted = new Date(ms + (s.mode === 'offset' ? s.offset * 3600000 : 0));
+      h = shifted.getUTCHours();
+      m = shifted.getUTCMinutes();
+      sec = shifted.getUTCSeconds();
+    }
+    const pad = (n) => String(n).padStart(2, '0');
+    if (s.fmt === '12h') {
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${pad(h12)}:${pad(m)}:${pad(sec)} ${suffix}`;
+    }
+    return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+  }
+
+  // -------------------------------------------------------------------------
+  // Cryptography (Web Crypto API — 100% Compatible with CLI)
+  // -------------------------------------------------------------------------
+  const subtle = window.crypto && window.crypto.subtle;
+
+  function bytesToHex(bytes) {
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function bytesToB64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function sha256Hex(str) {
+    const buf = await subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return bytesToHex(new Uint8Array(buf));
+  }
+
+  async function deriveSymmetricKey(keyString, roomHash) {
+    const enc = new TextEncoder();
+    const baseKey = await subtle.importKey('raw', enc.encode(keyString), 'PBKDF2', false, ['deriveKey']);
+    return subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: enc.encode('cipherchat-v1:' + roomHash),
+        iterations: PBKDF2_ITERATIONS,
+        hash: 'SHA-256'
+      },
+      baseKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function encryptSymmetric(aesKey, obj) {
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const pt = new TextEncoder().encode(JSON.stringify(obj));
+    const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, pt);
+    return JSON.stringify({
+      v: 1,
+      m: 's',
+      iv: bytesToB64(iv),
+      c: bytesToB64(new Uint8Array(ct))
+    });
+  }
+
+  async function decryptSymmetric(aesKey, env) {
+    const iv = b64ToBytes(env.iv);
+    const ct = b64ToBytes(env.c);
+    const pt = await subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct);
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
+  async function generateEcdhKeyPair() {
+    const kp = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const rawPub = new Uint8Array(await subtle.exportKey('raw', kp.publicKey));
+    const fpBuf = await subtle.digest('SHA-256', rawPub);
+    return {
+      publicKey: kp.publicKey,
+      privateKey: kp.privateKey,
+      pubB64: bytesToB64(rawPub),
+      fp: bytesToHex(new Uint8Array(fpBuf)).slice(0, 8)
+    };
+  }
+
+  async function importPeerPublicKey(pubB64) {
+    const raw = b64ToBytes(pubB64);
+    const publicKey = await subtle.importKey('raw', raw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const fpBuf = await subtle.digest('SHA-256', raw);
+    const fp = bytesToHex(new Uint8Array(fpBuf)).slice(0, 8);
+    return { publicKey, fp };
+  }
+
+  async function deriveEcdhAesKey(privateKey, peerPubKey, roomHash) {
+    const bits = await subtle.deriveBits({ name: 'ECDH', public: peerPubKey }, privateKey, 256);
+    const hkdfKey = await subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+    const enc = new TextEncoder();
+    return subtle.deriveKey(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: enc.encode('cipherchat-ecdh-v1:' + roomHash),
+        info: enc.encode('msg')
+      },
+      hkdfKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function encryptAsymmetric(recipientPubKey, roomHash, obj) {
+    const eph = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const aesKey = await deriveEcdhAesKey(eph.privateKey, recipientPubKey, roomHash);
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const pt = new TextEncoder().encode(JSON.stringify(obj));
+    const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, pt);
+    const ephRaw = new Uint8Array(await subtle.exportKey('raw', eph.publicKey));
+    return JSON.stringify({
+      v: 1,
+      m: 'a',
+      e: bytesToB64(ephRaw),
+      iv: bytesToB64(iv),
+      c: bytesToB64(new Uint8Array(ct))
+    });
+  }
+
+  async function tryDecryptAsymmetric(roomHash, env) {
+    if (state.myKeys.size === 0) return null;
+    const ephPub = await subtle.importKey('raw', b64ToBytes(env.e), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const iv = b64ToBytes(env.iv);
+    const ct = b64ToBytes(env.c);
+    for (const [keyName, entry] of state.myKeys.entries()) {
+      try {
+        const aesKey = await deriveEcdhAesKey(entry.privateKey, ephPub, roomHash);
+        const pt = await subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct);
+        return { keyName, data: JSON.parse(new TextDecoder().decode(pt)) };
+      } catch {}
+    }
+    return null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Message Decoding & Key Registration
+  // -------------------------------------------------------------------------
+  async function decodeWireMessage(rawMsg) {
+    let env;
+    try {
+      env = JSON.parse(rawMsg.payload);
+    } catch {
+      return { ok: false };
+    }
+    if (!env || env.v !== 1) return { ok: false };
+
+    if (env.m === 's') {
+      if (!state.symAesKey) return { ok: false };
+      try {
+        const data = await decryptSymmetric(state.symAesKey, env);
+        if (data && data.t === 'msg' && typeof data.h === 'string' && typeof data.m === 'string') {
+          return { ok: true, type: 'msg', handle: data.h.slice(0, MAX_HANDLE_LEN), text: data.m, mode: 's' };
+        }
+        if (data && data.t === 'key' && typeof data.h === 'string' && typeof data.k === 'string' && typeof data.p === 'string') {
+          const reg = await registerReceivedKey(data.h.slice(0, MAX_HANDLE_LEN), data.k.slice(0, MAX_KEYNAME_LEN), data.p);
+          return { ok: true, type: 'key', ...reg };
+        }
+      } catch {}
+      return { ok: false };
+    }
+
+    if (env.m === 'a') {
+      try {
+        const res = await tryDecryptAsymmetric(rawMsg.roomHash, env);
+        if (res && res.data && res.data.t === 'msg' && typeof res.data.h === 'string' && typeof res.data.m === 'string') {
+          return {
+            ok: true,
+            type: 'msg',
+            handle: res.data.h.slice(0, MAX_HANDLE_LEN),
+            text: res.data.m,
+            mode: 'a',
+            keyName: res.keyName
+          };
+        }
+      } catch {}
+      return { ok: false };
+    }
+
+    return { ok: false };
+  }
+
+  async function registerReceivedKey(handle, keyName, pubB64) {
+    const { publicKey, fp } = await importPeerPublicKey(pubB64);
+    const primaryId = `${handle} ${keyName}`;
+    const existing = state.knownKeys.get(primaryId);
+
+    if (!existing) {
+      state.knownKeys.set(primaryId, { handle, keyName, pubB64, publicKey, fp });
+      return { handle, keyName, fp, status: 'added', useCmd: `/use-keys ${handle} ${keyName}` };
+    }
+
+    if (existing.pubB64 === pubB64) {
+      return { handle, keyName, fp, status: 'same', useCmd: `/use-keys ${handle} ${keyName}` };
+    }
+
+    // Collision / possible overwrite attempt: preserve original, store newcomer under fingerprinted alias
+    const aliasKeyName = `${keyName}#${fp}`;
+    const aliasId = `${handle} ${aliasKeyName}`;
+    if (!state.knownKeys.has(aliasId)) {
+      state.knownKeys.set(aliasId, { handle, keyName: aliasKeyName, pubB64, publicKey, fp });
+    }
+    return {
+      handle,
+      keyName,
+      fp,
+      existingFp: existing.fp,
+      status: 'collision',
+      useCmd: `/use-keys ${handle} ${aliasKeyName}`
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Rendering
+  // -------------------------------------------------------------------------
+  function isScrolledToBottom() {
+    return chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 24;
+  }
+
+  function scrollToBottom() {
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  function renderStatus() {
+    const conn = state.connected ? 'CONNECTED' : 'DISCONNECTED';
+    const room = state.roomName ? state.roomName : '(none)';
+    const uWord = state.roomUsers === 1 ? 'user' : 'users';
+    const sWord = state.roomServers === 1 ? 'server' : 'servers';
+    const keyInfo = state.activePeerKey
+      ? `E2E:${state.activePeerKey.handle}/${state.activePeerKey.keyName}`
+      : (state.symKeyRaw ? 'AES' : 'NO KEY');
+    statusEl.textContent = `${conn} // Room: ${room} // ${state.roomUsers} ${uWord} (across ${state.roomServers} ${sWord}) // ${state.handle} // ${keyInfo}`;
+  }
+
+  function buildEntryElement(entry) {
+    const div = document.createElement('div');
+    div.className = 'log-line';
+
+    const tsSpan = document.createElement('span');
+    tsSpan.className = 'ts';
+    tsSpan.textContent = `[${formatTimestamp(entry.ts)}] `;
+    div.appendChild(tsSpan);
+
+    if (entry.kind === 'sys' || entry.kind === 'err') {
+      const span = document.createElement('span');
+      span.className = entry.kind === 'err' ? 'err' : 'sys';
+      span.textContent = entry.text;
+      div.appendChild(span);
+      return div;
+    }
+
+    const d = entry.decoded;
+    if (!d || !d.ok) {
+      const fail = document.createElement('span');
+      fail.className = 'fail';
+      fail.textContent = 'decryption failed';
+      div.appendChild(fail);
+      return div;
+    }
+
+    if (d.type === 'key') {
+      const hSpan = document.createElement('span');
+      hSpan.style.color = handleColor(d.handle);
+      hSpan.textContent = d.handle;
+      div.appendChild(hSpan);
+
+      const info = document.createElement('span');
+      if (d.status === 'collision') {
+        info.className = 'err';
+        info.textContent = ` shared key "${d.keyName}" (fp:${d.fp}) — COLLISION with existing fp:${d.existingFp}! Existing key kept. If intended, run: ${d.useCmd}`;
+      } else {
+        info.className = 'sys';
+        info.textContent = ` shared public key "${d.keyName}" (fp:${d.fp}). Encrypt to them with: ${d.useCmd}`;
+      }
+      div.appendChild(info);
+      return div;
+    }
+
+    const hSpan = document.createElement('span');
+    hSpan.style.color = handleColor(d.handle);
+    hSpan.textContent = `<${d.handle}>`;
+    div.appendChild(hSpan);
+
+    if (d.mode === 'a') {
+      const tag = document.createElement('span');
+      tag.className = 'e2e-tag';
+      tag.textContent = ` [E2E:${d.keyName}]`;
+      div.appendChild(tag);
+    }
+
+    div.appendChild(document.createTextNode(' ' + d.text));
+    return div;
+  }
+
+  function renderFullLog(forceScroll = false) {
+    const stick = forceScroll || isScrolledToBottom();
+    chatEl.textContent = '';
+    const frag = document.createDocumentFragment();
+    for (const entry of state.logEntries) {
+      frag.appendChild(buildEntryElement(entry));
+    }
+    chatEl.appendChild(frag);
+    if (stick) scrollToBottom();
+  }
+
+  function appendEntry(entry) {
+    const stick = isScrolledToBottom();
+    state.logEntries.push(entry);
+    if (state.logEntries.length > 500) {
+      state.logEntries.shift();
+      if (chatEl.firstChild) chatEl.removeChild(chatEl.firstChild);
+    }
+    chatEl.appendChild(buildEntryElement(entry));
+    if (stick) scrollToBottom();
+  }
+
+  function addSystem(text, isErr = false) {
+    appendEntry({ kind: isErr ? 'err' : 'sys', ts: Date.now(), text });
+  }
+
+  async function redecodeAllMessages() {
+    for (const entry of state.logEntries) {
+      if (entry.kind === 'msg' && entry.rawMsg) {
+        entry.decoded = await decodeWireMessage(entry.rawMsg);
+      }
+    }
+    renderFullLog(false);
+  }
+
+  // -------------------------------------------------------------------------
+  // WebSocket Connection
+  // -------------------------------------------------------------------------
+  function buildWsUrl(httpUrl) {
+    let target = httpUrl.trim();
+    if (!/^https?:\/\/|^wss?:\/\//i.test(target)) {
+      target = (location.protocol === 'https:' ? 'wss://' : 'ws://') + target;
+    }
+    const u = new URL(target);
+    if (u.protocol === 'http:') u.protocol = 'ws:';
+    if (u.protocol === 'https:') u.protocol = 'wss:';
+    if (u.pathname === '/' || u.pathname === '') u.pathname = '/ws';
+    return u.toString();
+  }
+
+  function connectServer(url) {
+    clearTimeout(state.reconnectTimer);
+    if (state.ws) {
+      state.ws.onclose = null;
+      state.ws.close();
+    }
+
+    state.serverUrl = url.replace(/\/+$/, '');
+    let wsUrl;
+    try {
+      wsUrl = buildWsUrl(state.serverUrl);
+    } catch {
+      addSystem(`Invalid server URL: ${url}`, true);
+      return;
+    }
+
+    state.connected = false;
+    renderStatus();
+
+    const ws = new WebSocket(wsUrl);
+    state.ws = ws;
+
+    ws.onopen = () => {
+      state.connected = true;
+      renderStatus();
+      addSystem(`Connected to ${state.serverUrl}`);
+      if (state.roomHash) {
+        ws.send(JSON.stringify({ type: 'subscribe', roomHash: state.roomHash }));
+      }
+    };
+
+    ws.onmessage = async (ev) => {
+      let msg;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+
+      if (msg.type === 'welcome') {
+        if (msg.maxTtlHours) state.serverMaxTtlHours = msg.maxTtlHours;
+        return;
+      }
+
+      if (msg.type === 'room_joined') {
+        if (msg.roomHash !== state.roomHash) return;
+        state.roomUsers = msg.users || 0;
+        state.roomServers = msg.servers || 0;
+        renderStatus();
+        for (const m of (msg.messages || [])) {
+          if (state.seenMsgIds.has(m.id)) continue;
+          state.seenMsgIds.add(m.id);
+          const decoded = await decodeWireMessage(m);
+          appendEntry({ kind: 'msg', ts: m.ts, rawMsg: m, decoded });
+        }
+        return;
+      }
+
+      if (msg.type === 'room_stats') {
+        if (msg.roomHash === state.roomHash) {
+          state.roomUsers = msg.users || 0;
+          state.roomServers = msg.servers || 0;
+          renderStatus();
+        }
+        return;
+      }
+
+      if (msg.type === 'message' && msg.message) {
+        const m = msg.message;
+        if (m.roomHash !== state.roomHash) return;
+        if (state.seenMsgIds.has(m.id)) return;
+        state.seenMsgIds.add(m.id);
+        const decoded = await decodeWireMessage(m);
+        appendEntry({ kind: 'msg', ts: m.ts, rawMsg: m, decoded });
+        return;
+      }
+
+      if (msg.type === 'servers') {
+        const lines = ['Server cluster status:'];
+        lines.push(`  [current] ${msg.self.url} (${msg.self.serverId}) - ${msg.self.status}`);
+        if (!msg.peers || msg.peers.length === 0) {
+          lines.push('  (no peers configured)');
+        } else {
+          for (const p of msg.peers) {
+            const idPart = p.serverId ? ` (${p.serverId})` : '';
+            lines.push(`  [peer]    ${p.url}${idPart} - ${p.status}`);
+          }
+        }
+        addSystem(lines.join('\n'));
+        return;
+      }
+
+      if (msg.type === 'error') {
+        addSystem(`Server error: ${msg.message}`, true);
+      }
+    };
+
+    ws.onclose = () => {
+      state.connected = false;
+      state.roomUsers = 0;
+      state.roomServers = 0;
+      renderStatus();
+      addSystem('Disconnected from server. Reconnecting in 3s...', true);
+      state.reconnectTimer = setTimeout(() => connectServer(state.serverUrl), 3000);
+    };
+
+    ws.onerror = () => {};
+  }
+
+  // -------------------------------------------------------------------------
+  // Commands & Sending
+  // -------------------------------------------------------------------------
+  async function sendChatText(text) {
+    if (!state.connected || !state.ws || state.ws.readyState !== WebSocket.OPEN) {
+      addSystem('Not connected to a server.', true);
+      return;
+    }
+    if (!state.roomHash) {
+      addSystem('Join a room first with /room <room name>', true);
+      return;
+    }
+    if (!state.activePeerKey && !state.symAesKey) {
+      addSystem('Cannot send without a key. Set one with /key <key string> (or /use-keys <handle> <key-name>).', true);
+      return;
+    }
+    if (text.length > MAX_MSG_CHARS) {
+      addSystem(`Message too long (${text.length}/${MAX_MSG_CHARS} chars).`, true);
+      return;
+    }
+
+    const body = { t: 'msg', h: state.handle, m: text };
+    let payload;
+    try {
+      if (state.activePeerKey) {
+        payload = await encryptAsymmetric(state.activePeerKey.publicKey, state.roomHash, body);
+      } else {
+        payload = await encryptSymmetric(state.symAesKey, body);
+      }
+    } catch (err) {
+      addSystem(`Encryption error: ${err.message}`, true);
+      return;
+    }
+
+    const byteLen = new TextEncoder().encode(payload).length;
+    if (byteLen > MAX_PAYLOAD_BYTES) {
+      addSystem(`Encrypted payload exceeds ${MAX_PAYLOAD_BYTES}-byte limit (${byteLen} bytes). Shorten your message.`, true);
+      return;
+    }
+
+    state.ws.send(JSON.stringify({ type: 'send', payload, ttlHours: state.ttlHours }));
+  }
+
+  function showHelp() {
+    const cliUrl = `${state.serverUrl}/cli`;
+    const lines = [
+      'Chat Commands:',
+      '  /room <room name>               Join a room (only SHA-256 hash is sent to server)',
+      '  /key <key string>               Set AES-256 symmetric key (PBKDF2 salted with room hash)',
+      '  /handle <handle>                Set handle (max 24 chars, no spaces; encrypted inside messages)',
+      '  /make-keys <key-name>           Generate an ECDH P-256 key pair (max 24 chars)',
+      '  /share-keys <key-name>          Share your public key in the room (encrypted with room key)',
+      '  /use-keys <handle> <key-name>   Send messages only that user can decrypt',
+      '  /use-keys off                   Return to symmetric room key mode',
+      '  /keys                           List your private keys and received public keys',
+      '  /ttl <hours>                    Set message TTL in hours (default: 1)',
+      '  /time <utc|local|+H|-H> <12h|24h>  Set timestamp display (e.g. /time +7.5 24h)',
+      '  /colour <json>                  Apply a strict JSON colour scheme',
+      '  /colour basic-template          Print minimal colour scheme JSON template',
+      '  /colour full-template           Print full colour scheme JSON template',
+      '  /colour reset                   Restore default dark colour scheme',
+      '  /servers                        Show current server and peer sync status',
+      '  /connect <url>                  Switch to another server',
+      '  /help                           Show this help menu',
+      '',
+      'CLI Install (Requires Node.js 22+, single verifiable file):',
+      `  curl -fsSL ${cliUrl} -o chat.mjs`,
+      '  chmod +x chat.mjs',
+      '  sha256sum chat.mjs                  # Verify integrity against trusted hash',
+      '  sudo mv chat.mjs /usr/local/bin/chat   # Place on PATH',
+      `  chat ${state.serverUrl}`
+    ];
+    addSystem(lines.join('\n'));
+  }
+
+  async function handleCommand(rawLine) {
+    const spaceIdx = rawLine.indexOf(' ');
+    const cmd = (spaceIdx === -1 ? rawLine : rawLine.slice(0, spaceIdx)).toLowerCase();
+    const arg = spaceIdx === -1 ? '' : rawLine.slice(spaceIdx + 1);
+
+    if (cmd === '/help') {
+      showHelp();
+      return;
+    }
+
+    if (cmd === '/room') {
+      const roomName = arg.trim();
+      if (!roomName) {
+        addSystem('Usage: /room <room name>', true);
+        return;
+      }
+      const roomHash = await sha256Hex(roomName);
+      state.roomName = roomName;
+      state.roomHash = roomHash;
+      state.roomUsers = 0;
+      state.roomServers = 0;
+      state.seenMsgIds.clear();
+      state.logEntries = [];
+      chatEl.textContent = '';
+
+      if (state.symKeyRaw) {
+        state.symAesKey = await deriveSymmetricKey(state.symKeyRaw, roomHash);
+      }
+      renderStatus();
+      addSystem(`Joined room "${roomName}" (hash: ${roomHash.slice(0, 12)}...)`);
+      if (state.connected && state.ws) {
+        state.ws.send(JSON.stringify({ type: 'subscribe', roomHash }));
+      }
+      return;
+    }
+
+    if (cmd === '/key') {
+      if (!arg.length) {
+        addSystem('Usage: /key <key string>', true);
+        return;
+      }
+      state.symKeyRaw = arg;
+      if (state.roomHash) {
+        state.symAesKey = await deriveSymmetricKey(state.symKeyRaw, state.roomHash);
+        addSystem('Symmetric AES-256 key updated (PBKDF2). Re-decrypting room history...');
+        await redecodeAllMessages();
+      } else {
+        addSystem('Symmetric key stored. Join a room with /room <room name> to derive room key.');
+      }
+      renderStatus();
+      return;
+    }
+
+    if (cmd === '/handle') {
+      const h = arg.trim();
+      if (!h || /\s/.test(h) || h.length > MAX_HANDLE_LEN) {
+        addSystem(`Handle must be 1-${MAX_HANDLE_LEN} chars with no spaces.`, true);
+        return;
+      }
+      state.handle = h;
+      renderStatus();
+      addSystem(`Handle set to "${h}".`);
+      return;
+    }
+
+    if (cmd === '/make-keys') {
+      const name = arg.trim();
+      if (!name || /\s|#/.test(name) || name.length > MAX_KEYNAME_LEN) {
+        addSystem(`Key name must be 1-${MAX_KEYNAME_LEN} chars with no spaces or "#".`, true);
+        return;
+      }
+      const kp = await generateEcdhKeyPair();
+      state.myKeys.set(name, kp);
+      addSystem(`Generated ECDH P-256 key pair "${name}" (fp:${kp.fp}). Share it with /share-keys ${name}`);
+      return;
+    }
+
+    if (cmd === '/share-keys') {
+      const name = arg.trim();
+      const entry = state.myKeys.get(name);
+      if (!entry) {
+        addSystem(`No local key pair named "${name}". Create one with /make-keys ${name || '<key-name>'}`, true);
+        return;
+      }
+      if (!state.roomHash || !state.symAesKey) {
+        addSystem('Join a room (/room) and set a room symmetric key (/key) before sharing a public key.', true);
+        return;
+      }
+      if (!state.connected || !state.ws) {
+        addSystem('Not connected to a server.', true);
+        return;
+      }
+      const body = { t: 'key', h: state.handle, k: name, p: entry.pubB64 };
+      const payload = await encryptSymmetric(state.symAesKey, body);
+      const byteLen = new TextEncoder().encode(payload).length;
+      if (byteLen > MAX_PAYLOAD_BYTES) {
+        addSystem('Key share payload exceeded size limit.', true);
+        return;
+      }
+      state.ws.send(JSON.stringify({ type: 'send', payload, ttlHours: state.ttlHours }));
+      addSystem(`Shared public key "${name}" (fp:${entry.fp}) as "${state.handle}".`);
+      return;
+    }
+
+    if (cmd === '/use-keys') {
+      const trimmed = arg.trim();
+      if (!trimmed) {
+        addSystem('Usage: /use-keys <handle> <key-name>  OR  /use-keys off', true);
+        return;
+      }
+      if (trimmed.toLowerCase() === 'off') {
+        state.activePeerKey = null;
+        renderStatus();
+        addSystem('Returned to symmetric room key mode.');
+        return;
+      }
+      const parts = trimmed.split(/\s+/);
+      if (parts.length !== 2) {
+        addSystem('Usage: /use-keys <handle> <key-name>  OR  /use-keys off', true);
+        return;
+      }
+      const id = `${parts[0]} ${parts[1]}`;
+      const found = state.knownKeys.get(id);
+      if (!found) {
+        addSystem(`Unknown public key "${id}". Wait for them to /share-keys or run /keys to inspect available keys.`, true);
+        return;
+      }
+      state.activePeerKey = { id, ...found };
+      renderStatus();
+      addSystem(`Now encrypting to ${found.handle} "${found.keyName}" (fp:${found.fp}). Use /use-keys off to return to symmetric mode.`);
+	  addSystem('You will not be able to decrypt your own messges - they will appear as decryption failed.');
+      return;
+    }
+
+    if (cmd === '/keys') {
+      const lines = ['Your private keys (in-memory only):'];
+      if (state.myKeys.size === 0) {
+        lines.push('  (none)');
+      } else {
+        for (const [name, k] of state.myKeys.entries()) {
+          lines.push(`  ${name} (fp:${k.fp})`);
+        }
+      }
+      lines.push('Received public keys:');
+      if (state.knownKeys.size === 0) {
+        lines.push('  (none)');
+      } else {
+        for (const [id, k] of state.knownKeys.entries()) {
+          const active = state.activePeerKey && state.activePeerKey.id === id ? ' [ACTIVE]' : '';
+          lines.push(`  ${k.handle} ${k.keyName} (fp:${k.fp})${active}`);
+        }
+      }
+      addSystem(lines.join('\n'));
+      return;
+    }
+
+    if (cmd === '/ttl') {
+      const hours = Number(arg.trim());
+      if (!Number.isFinite(hours) || hours <= 0) {
+        addSystem(`Usage: /ttl <hours> (e.g. /ttl 1 or /ttl 0.5; server max ${state.serverMaxTtlHours}h)`, true);
+        return;
+      }
+      const clamped = Math.min(hours, state.serverMaxTtlHours);
+      state.ttlHours = clamped;
+      if (clamped !== hours) {
+        addSystem(`TTL clamped to server maximum: ${clamped} hours.`);
+      } else {
+        addSystem(`Message TTL set to ${clamped} hours.`);
+      }
+      return;
+    }
+
+    if (cmd === '/time') {
+      const parts = arg.trim().toLowerCase().split(/\s+/);
+      if (parts.length !== 2 || (parts[1] !== '12h' && parts[1] !== '24h')) {
+        addSystem('Usage: /time <utc|local|+7.5|-5> <12h|24h>', true);
+        return;
+      }
+      const [zone, fmt] = parts;
+      let next;
+      if (zone === 'utc') {
+        next = { mode: 'utc', offset: 0, fmt };
+      } else if (zone === 'local') {
+        next = { mode: 'local', offset: 0, fmt };
+      } else if (/^[+-]\d+(?:\.\d+)?$/.test(zone)) {
+        const off = Number(zone);
+        if (off < -12 || off > 14) {
+          addSystem('UTC offset must be between -12 and +14 hours.', true);
+          return;
+        }
+        next = { mode: 'offset', offset: off, fmt };
+      } else {
+        addSystem('Invalid timezone. Use utc, local, or an offset like +7.5 or -5.', true);
+        return;
+      }
+      state.timeSettings = next;
+      saveTimeSettings(next);
+      renderFullLog(false);
+      addSystem(`Timestamp format set to ${zone} ${fmt}.`);
+      return;
+    }
+
+    if (cmd === '/colour' || cmd === '/color') {
+      const sub = arg.trim();
+      if (!sub) {
+        addSystem('Usage: /colour <json> | /colour basic-template | /colour full-template | /colour reset', true);
+        return;
+      }
+      if (sub === 'basic-template') {
+        addSystem(JSON.stringify({ bg: '#000000', text: '#ffffff', borders: '#ffffff' }));
+        return;
+      }
+      if (sub === 'full-template') {
+        addSystem(JSON.stringify(DEFAULT_THEME));
+        return;
+      }
+      if (sub === 'reset') {
+        state.theme = { ...DEFAULT_THEME, palette: [...DEFAULT_PALETTE] };
+        applyTheme(state.theme);
+        saveTheme(state.theme);
+        renderFullLog(false);
+        addSystem('Colour scheme reset to default.');
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(sub);
+      } catch (err) {
+        addSystem(`Invalid JSON (strict double-quoted JSON required): ${err.message}`, true);
+        return;
+      }
+      const res = mergeTheme(state.theme, parsed);
+      if (res.error) {
+        addSystem(res.error, true);
+        return;
+      }
+      state.theme = res.theme;
+      applyTheme(state.theme);
+      saveTheme(state.theme);
+      renderFullLog(false);
+      addSystem('Colour scheme applied.');
+      return;
+    }
+
+    if (cmd === '/servers') {
+      if (!state.connected || !state.ws) {
+        addSystem('Not connected to a server.', true);
+        return;
+      }
+      state.ws.send(JSON.stringify({ type: 'get_servers' }));
+      return;
+    }
+
+    if (cmd === '/connect') {
+      const target = arg.trim();
+      if (!target) {
+        addSystem('Usage: /connect <server-url>', true);
+        return;
+      }
+      connectServer(target);
+      return;
+    }
+
+    addSystem(`Unknown command "${cmd}". Type /help for usage.`, true);
+  }
+
+  // -------------------------------------------------------------------------
+  // Input & Keyboard Handling
+  // -------------------------------------------------------------------------
+  inputEl.addEventListener('keydown', async (e) => {
+    if (e.key === 'PageUp') {
+      e.preventDefault();
+      chatEl.scrollTop -= Math.max(40, chatEl.clientHeight - 40);
+      return;
+    }
+    if (e.key === 'PageDown') {
+      e.preventDefault();
+      chatEl.scrollTop += Math.max(40, chatEl.clientHeight - 40);
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (state.cmdHistory.length > 0) {
+        e.preventDefault();
+        if (state.cmdHistoryIdx < state.cmdHistory.length - 1) {
+          state.cmdHistoryIdx++;
+          inputEl.value = state.cmdHistory[state.cmdHistory.length - 1 - state.cmdHistoryIdx];
+        }
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      if (state.cmdHistoryIdx >= 0) {
+        e.preventDefault();
+        state.cmdHistoryIdx--;
+        inputEl.value = state.cmdHistoryIdx < 0
+          ? ''
+          : state.cmdHistory[state.cmdHistory.length - 1 - state.cmdHistoryIdx];
+      }
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const val = inputEl.value;
+      inputEl.value = '';
+      state.cmdHistoryIdx = -1;
+      if (!val.trim()) return;
+
+      if (val.startsWith('/')) {
+        state.cmdHistory.push(val);
+        if (state.cmdHistory.length > 100) state.cmdHistory.shift();
+        await handleCommand(val);
+      } else {
+        await sendChatText(val);
+      }
+    }
+  });
+
+  // iOS & Mobile Virtual Keyboard Viewport Handling
+  function syncViewportHeight() {
+    if (window.visualViewport) {
+      appEl.style.height = `${window.visualViewport.height}px`;
+      window.scrollTo(0, 0);
+    }
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncViewportHeight);
+    window.visualViewport.addEventListener('scroll', syncViewportHeight);
+    syncViewportHeight();
+  }
+
+  // -------------------------------------------------------------------------
+  // Startup
+  // -------------------------------------------------------------------------
+  applyTheme(state.theme);
+  renderStatus();
+
+  if (!subtle) {
+    addSystem('Web Crypto API unavailable. Access this app over HTTPS or http://localhost.', true);
+    return;
+  }
+
+  addSystem('Welcome to Chat. Type /help for commands.');
+  connectServer(state.serverUrl);
+  inputEl.focus();
+})();
+</script>
+</body>
+</html>

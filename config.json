@@ -1,0 +1,18 @@
+{
+  "serverId": "main",
+  "selfUrl": "https://chat.silentmode.online",
+  "port": 3000,
+  "syncToken": "",
+  "trustProxy": true,
+  "maxTtlHours": 168,
+  "peers": [],
+  "limits": {
+    "maxClientsPerIp": 20,
+    "clientMsgBurst": 5,
+    "clientMsgPerSec": 1,
+    "maxInboundPeers": 50,
+    "maxInboundPeersPerIp": 2,
+    "maxMessagesPerBlock": 200,
+    "maxTotalRooms": 2000
+  }
+}
