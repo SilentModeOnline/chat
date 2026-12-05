@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="264" viewBox="0 0 680 264" role="img" aria-label="Solarized Cream (Warm Parchment) colour scheme preview">
+  <title>Solarized Cream (Warm Parchment)</title>
+  <rect x="0" y="0" width="680" height="264" rx="10" fill="#fdf6e3" />
+
+  <!-- Top Status Box -->
+  <rect x="12" y="12" width="656" height="32" rx="8" fill="#eee8d5" stroke="#93a1a1" stroke-width="1.2" />
+  <text x="24" y="32" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="12" fill="#586e75" xml:space="preserve">CONNECTED | Room: lounge | 3 users (across 2 servers) | alice | AES</text>
+
+  <!-- Middle Chat Log Box -->
+  <rect x="12" y="52" width="656" height="156" rx="8" fill="#fdf6e3" stroke="#93a1a1" stroke-width="1.2" />
+
+  <text x="24" y="74" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="12" xml:space="preserve"><tspan fill="#657b83">[12:04:11] </tspan><tspan fill="#dc322f">&lt;alice&gt;</tspan><tspan fill="#073642"> Anyone online?</tspan></text>
+
+  <text x="24" y="94" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="12" xml:space="preserve"><tspan fill="#657b83">[12:04:19] </tspan><tspan fill="#2e7d32">&lt;bob&gt;</tspan><tspan fill="#073642"> Yep, syncing cleanly across nodes.</tspan></text>
+
+  <text x="24" y="114" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="12" xml:space="preserve"><tspan fill="#657b83">[12:04:25] </tspan><tspan fill="#268bd2">&lt;carol&gt;</tspan><tspan fill="#657b83"> [E2E:work]</tspan><tspan fill="#073642"> Private message decrypted.</tspan></text>
+
+  <text x="24" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="12" xml:space="preserve"><tspan fill="#657b83">[12:04:31] </tspan><tspan fill="#586e75">Joined room "lounge" (hash: 9f4c2a1b...)</tspan></text>
+
+  <text x="24" y="154" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="12" xml:space="preserve"><tspan fill="#657b83">[12:04:38] </tspan><tspan fill="#657b83" font-style="italic">decryption failed</tspan></text>
+
+  <text x="24" y="174" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="12" xml:space="preserve"><tspan fill="#657b83">[12:04:44] </tspan><tspan fill="#dc322f">Server error: Rate limit exceeded.</tspan></text>
+
+  <!-- Handle Palette Strip -->
+  <text x="24" y="197" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="10" fill="#657b83">palette:</text>
+  <rect x="82" y="188" width="32" height="10" rx="2" fill="#dc322f" />
+  <rect x="118" y="188" width="32" height="10" rx="2" fill="#cb4b16" />
+  <rect x="154" y="188" width="32" height="10" rx="2" fill="#b58900" />
+  <rect x="190" y="188" width="32" height="10" rx="2" fill="#6b8e23" />
+  <rect x="226" y="188" width="32" height="10" rx="2" fill="#2e7d32" />
+  <rect x="262" y="188" width="32" height="10" rx="2" fill="#2aa198" />
+  <rect x="298" y="188" width="32" height="10" rx="2" fill="#007791" />
+  <rect x="334" y="188" width="32" height="10" rx="2" fill="#268bd2" />
+  <rect x="370" y="188" width="32" height="10" rx="2" fill="#3f51b5" />
+  <rect x="406" y="188" width="32" height="10" rx="2" fill="#6c71c4" />
+  <rect x="442" y="188" width="32" height="10" rx="2" fill="#8e24aa" />
+  <rect x="478" y="188" width="32" height="10" rx="2" fill="#d33682" />
+  <rect x="514" y="188" width="32" height="10" rx="2" fill="#9c4221" />
+  <rect x="550" y="188" width="32" height="10" rx="2" fill="#00695c" />
+  <rect x="586" y="188" width="32" height="10" rx="2" fill="#5e35b1" />
+  <rect x="622" y="188" width="32" height="10" rx="2" fill="#ad1457" />
+
+  <!-- Bottom Input Box -->
+  <rect x="12" y="216" width="656" height="36" rx="8" fill="#eee8d5" stroke="#93a1a1" stroke-width="1.2" />
+  <text x="24" y="238" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="12" fill="#073642" xml:space="preserve"><tspan font-weight="bold">&gt;</tspan> Hello from SilentMode</text>
+  <rect x="192" y="227" width="7" height="14" fill="#073642" opacity="0.8" />
+</svg>
